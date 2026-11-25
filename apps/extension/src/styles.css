@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+.bigowl-root { color-scheme: light; --page: #f5f7fb; --surface: #fff; --surface2: #edf1f7; --text: #1b2433; --muted: #627084; --border: #dce2ea; --accent: #345bbd; }
+.bigowl-root[data-theme='dark'] { color-scheme: dark; --page: #111722; --surface: #1c2431; --surface2: #252f3e; --text: #eef2f8; --muted: #abb7c8; --border: #374356; --accent: #99b3ff; }
+.bigowl-root[data-embedded='true'][data-theme='light'] { --page: #fff; --surface2: #f3f4f6; }
+.bigowl-root[data-embedded='true'][data-theme='dark'] { --page: #1a1a1a; --surface: #222; --surface2: #2b2b2b; --border: #424242; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+body.bigowl-embedded-document { width: 100%; min-width: 0; overflow: hidden; }
+body.bigowl-embedded-document #root { width: 100%; min-width: 0; }
+.bigowl-settings-container { width: 100%; max-width: 640px; margin-inline: auto; }
+button, input, select, textarea { font: inherit; }
+:focus-visible { outline: 2px solid #587aee; outline-offset: 2px; }
+.field-label { font-size: 12px; font-weight: 600; }
+.field { display: block; width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); padding: 8px 10px; font-size: 13px; font-weight: 400; }
+.field::placeholder { color: var(--muted); }
+.primary-button { min-height: 38px; border-radius: 8px; background: #345bbd; color: white; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.primary-button:hover { background: #294b9f; }
+.primary-button:disabled { opacity: .65; cursor: wait; }
+.secondary-button { min-height: 38px; border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer; }
+.metric { display: flex; flex-direction: column; gap: 3px; border-radius: 8px; background: var(--surface2); padding: 10px; }
+.metric span { color: var(--muted); font-size: 11px; }
+.metric strong { font-size: 14px; }
+.section-heading { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
+.editor-host .cm-editor { max-width: 100%; max-height: 300px; }
+.editor-host .cm-scroller { overflow: auto; }

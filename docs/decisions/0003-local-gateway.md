@@ -1,6 +1,6 @@
 # ADR 0003: Local credential gateway for Gemini
 
-**Status:** gateway decision retained; static/hybrid portions superseded by [ADR 0005](0005-ai-only.md).
+**Status:** historical Batch 2/2.3 decision, superseded by [ADR 0006](0006-browser-byok-sandbox.md) for Batch 2.4.
 
 The provider key stays in Windows Credential Manager behind a Fastify process bound to `127.0.0.1:48183`. The trusted extension settings page adds, replaces, validates and removes it. The React review UI and LeetCode content script never receive the key. The extension stores a separate random pairing token locally, with Chrome storage limited to trusted extension contexts. The owner explicitly approved this persistence across MV3 service-worker restarts. An extension-origin embedded frame can technically access the token, but never the provider key.
 

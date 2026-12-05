@@ -20,9 +20,34 @@ describe('shared AI contracts', () => {
     const minimal = { schemaVersion: 2, analysisVersion: 'test', promptVersion: 'test', fingerprint: 'test', createdAt: new Date().toISOString(), source: 'x', language: 'cpp', title: 'T', context: '', status: 'completed', approach: { summary: '', suitability: '', assumptions: [] }, complexity: { current: { time: 'Unknown', auxiliarySpace: 'Unknown', derivation: '', assumptions: [], confidence: 'unknown' } }, findings: [], edgeCases: [], hints: ['a', 'b', 'c', 'd'], usage: { provider: 'Gemini', model: 'test', cached: false, warnings: [] } };
     expect(reviewSchema.safeParse(minimal).success).toBe(false);
   });
-  it('requires approach, suggestions, code quality and complexity in AI output', () => {
+  it('requires useful review fields without forcing a suggested approach', () => {
     const value = { approach: { summary: 'Scan.', suitability: 'Unknown.', assumptions: [] }, complexity: { current: { time: 'Unknown', auxiliarySpace: 'Unknown', derivation: 'Insufficient evidence.', assumptions: [], confidence: 'unknown' } }, findings: [], edgeCases: [], hints: [] };
     expect(aiResponseSchema.safeParse(value).success).toBe(false);
-    expect(aiResponseSchema.safeParse({ ...value, suggestedApproach: { summary: 'Unknown', rationale: 'No constraints.' }, codeQuality: { readability: 'Readable.', maintainability: 'Unknown.' }, optimizationSuggestions: [] }).success).toBe(true);
+    expect(aiResponseSchema.safeParse({ ...value, codeQuality: { readability: 'Readable.', maintainability: 'Unknown.' }, optimizationSuggestions: [] }).success).toBe(true);
+  });
+  it('rejects the eight field-shape and enum issues observed in a parsed Gemini review', () => {
+    const malformed = {
+      approach: { summary: 'Scans the vector.', suitability: 'Unverified.', assumptions: 'Hashing is expected constant time' },
+      codeQuality: { readability: 'Readable.', maintainability: 'Small.' }, optimizationSuggestions: [],
+      complexity: {
+        current: { time: 'O(n)', auxiliarySpace: 'O(n)', derivation: 'One scan.', assumptions: 'None', confidence: 'high' },
+        suggested: { time: 'O(n)', auxiliarySpace: 'O(n)', derivation: 'Same approach.', assumptions: 'None', confidence: 'medium' },
+      },
+      findings: [{ id: 'f1', category: 'performance', severity: 'medium', message: 'Check lookup.', rationale: 'Expected constant time.', confidence: 'tentative' }],
+      edgeCases: [], hints: [],
+    };
+    const parsed = aiResponseSchema.safeParse(malformed);
+    expect(parsed.success).toBe(false);
+    if (parsed.success) return;
+    expect(parsed.error.issues.map(({ path, code }) => ({ path: path.join('.'), code }))).toEqual([
+      { path: 'approach.assumptions', code: 'invalid_type' },
+      { path: 'approach.assumptions', code: 'too_big' },
+      { path: 'complexity.current.assumptions', code: 'invalid_type' },
+      { path: 'complexity.current.confidence', code: 'invalid_value' },
+      { path: 'complexity.suggested.assumptions', code: 'invalid_type' },
+      { path: 'complexity.suggested.confidence', code: 'invalid_value' },
+      { path: 'findings.0.category', code: 'invalid_value' },
+      { path: 'findings.0.severity', code: 'invalid_value' },
+    ]);
   });
 });

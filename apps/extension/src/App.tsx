@@ -3,8 +3,9 @@ import { analysisRequestSchema, type Language, type Review } from '@bigowl/contr
 import { CodeEditor } from './CodeEditor';
 import { demoContext, demoSource } from './fixture';
 import { AnalysisClientError, analyzeRequest, loadAnalysisPreferences } from './analysisClient';
-import { OPEN_SETTINGS } from './settingsMessage';
 import { SettingsPanel, type Theme } from './SettingsPanel';
+import { requestReviewBridge } from './reviewBridgeClient';
+import { diagnosticErrorKind } from './credentialDiagnostics';
 
 type Tab = 'review' | 'history';
 
@@ -47,7 +48,7 @@ export function App({ embedded = false, settingsOnly = false, pageDark }: AppPro
     if (!consent) { setError('Confirm that your pasted code and optional context may be sent to Gemini.'); setErrorCode('consent_required'); setState('failed'); return; }
     let preferences: Awaited<ReturnType<typeof loadAnalysisPreferences>>;
     try { preferences = await loadAnalysisPreferences(); }
-    catch { setError('Cannot load local preferences. Reload the extension and retry.'); setState('failed'); return; }
+    catch (cause) { console.warn('[BigOwl] analysis preferences failed', { errorKind: diagnosticErrorKind(cause) }); setError('Cannot load local preferences. Reload the extension and retry.'); setState('failed'); return; }
     const parsed = analysisRequestSchema.safeParse({
       title, language, context, source, transmissionConsent: true, provider: 'gemini', model: preferences.model, maxOutputTokens: preferences.maxOutputTokens,
     });
@@ -81,7 +82,7 @@ export function App({ embedded = false, settingsOnly = false, pageDark }: AppPro
 
   function cancel() { abort.current?.abort(); }
   function openSettings() {
-    if (embedded) window.parent.postMessage({ type: OPEN_SETTINGS }, 'https://leetcode.com');
+    if (embedded) void requestReviewBridge('settings').catch((cause) => console.error('[BigOwl] settings page failed to open', cause));
     else void browser.runtime.openOptionsPage().catch((cause) => console.error('[BigOwl] settings page failed to open', cause));
   }
   function loadExample() { setTitle('Contains duplicate'); setLanguage('cpp'); setContext(demoContext); setSource(demoSource); setTab('review'); }
@@ -110,11 +111,11 @@ export function App({ embedded = false, settingsOnly = false, pageDark }: AppPro
         <details className="mt-4"><summary className="cursor-pointer text-xs font-semibold text-[var(--text)]">Problem context (optional)</summary><textarea aria-label="Problem context" value={context} onChange={(event) => setContext(event.target.value)} rows={3} placeholder="Summarize the task and constraints you can share" className="field mt-2 resize-y" /></details>
         <details open className="mt-4"><summary className="cursor-pointer text-xs font-semibold text-[var(--text)]">Solution code</summary><div className="mt-2"><CodeEditor value={source} onChange={setSource} language={language} dark={dark} /></div></details>
         <p className="mt-2 text-[11px] leading-4 text-[var(--muted)]">Paste only your own practice code. No page content is collected.</p>
-        <label className="mt-3 flex items-start gap-2 text-xs leading-5"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="mt-1" /><span>I authorize sending my pasted code and optional problem context to Gemini through my local gateway when I click Analyze Solution. Gemini may charge for this request.</span></label>
+        <label className="mt-3 flex items-start gap-2 text-xs leading-5"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="mt-1" /><span>I authorize sending my pasted code and optional problem context directly to Gemini when I click Analyze Solution. Gemini may charge for this request.</span></label>
         <div className="mt-4 flex gap-2"><button type="button" disabled={state === 'analyzing'} onClick={() => void analyze()} className="primary-button flex-1">{state === 'analyzing' ? 'Analyzing…' : 'Analyze Solution'}</button>{state === 'analyzing' && <button type="button" onClick={cancel} className="secondary-button">Cancel</button>}</div>
       </div>
       <div role="status" aria-live="polite" className="text-xs text-[var(--muted)]">{state === 'analyzing' ? 'Waiting for Gemini… Cancel hides a late result; a submitted request may still be billed.' : state === 'cancelled' ? 'Review cancelled. You can analyze again.' : state === 'failed' ? error : review ? stale ? 'Result is stale: your editor has changed since this review.' : 'Gemini review ready. Suggestions are unverified.' : 'Add your own code and confirm transmission to begin.'}</div>
-      {state === 'failed' && ['invalid_credentials', 'not_paired', 'model_unavailable', 'setup_required'].includes(errorCode) && <button type="button" onClick={openSettings} className="secondary-button">{errorCode === 'invalid_credentials' || errorCode === 'not_paired' || errorCode === 'setup_required' ? 'Configure API Key' : 'Open Settings'}</button>}
+      {state === 'failed' && ['invalid_credentials', 'model_unavailable', 'setup_required'].includes(errorCode) && <button type="button" onClick={openSettings} className="secondary-button">{errorCode === 'invalid_credentials' || errorCode === 'setup_required' ? 'Configure API Key' : 'Open Settings'}</button>}
       {review && <article className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm">
         <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-semibold">Review</h2><span className="text-[11px] text-[var(--muted)]">{review.status} · no execution</span></div>
         <p className="text-sm leading-5">{review.approach.summary}</p><p className="text-xs text-[var(--muted)]">{review.approach.suitability}</p>

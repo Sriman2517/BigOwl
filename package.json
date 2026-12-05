@@ -8,10 +8,9 @@
   },
   "scripts": {
     "dev": "pnpm --filter @bigowl/extension dev",
-    "dev:gateway": "pnpm --filter @bigowl/local-gateway dev",
     "build": "pnpm --filter @bigowl/extension build",
     "lint": "eslint .",
-    "typecheck": "pnpm --filter @bigowl/contracts typecheck && pnpm --filter @bigowl/extension typecheck && pnpm --filter @bigowl/local-gateway typecheck",
+    "typecheck": "pnpm --filter @bigowl/contracts typecheck && pnpm --filter @bigowl/extension typecheck",
     "test": "vitest run"
   },
   "devDependencies": {

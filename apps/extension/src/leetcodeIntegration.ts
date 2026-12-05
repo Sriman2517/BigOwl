@@ -1,5 +1,4 @@
 import { inspectProblemLayout, type ProblemLayout } from './leetcodeLayout';
-import { OPEN_SETTINGS, type OpenSettingsRequest } from './settingsMessage';
 
 const TAB_ID = 'bigowl-extension-tab';
 const PANEL_ID = 'bigowl-extension-panel';
@@ -187,13 +186,6 @@ export function startLeetCodeIntegration(doc: Document, embeddedUrl: string): ()
         mounted.frameReady = true;
         console.info('[BigOwl] embedded React review initialized');
         sendTheme();
-      }
-      if (event.data?.type === OPEN_SETTINGS) {
-        void browser.runtime.sendMessage<OpenSettingsRequest, { opened: boolean }>({ type: OPEN_SETTINGS })
-          .then(({ opened }) => {
-            if (!opened) console.error('[BigOwl] settings page could not be opened');
-          })
-          .catch((error) => console.error('[BigOwl] settings request failed', error));
       }
     };
     const onResize = () => schedule();

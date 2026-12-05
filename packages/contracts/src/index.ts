@@ -1,4 +1,5 @@
 import { z } from 'zod';
+export { z } from 'zod';
 
 export const languageSchema = z.enum(['cpp', 'python']);
 export const sourceRangeSchema = z.object({
@@ -35,10 +36,9 @@ export const complexitySchema = z.object({
   expectedTime: z.string().optional(),
   amortizedTime: z.string().optional(),
   auxiliarySpace: z.string(),
-  spaceConfidence: z.enum(['supported', 'tentative', 'unknown']).optional(),
   variables: z.array(z.object({ symbol: z.string(), meaning: z.string() })).optional(),
   derivation: z.string(),
-  assumptions: z.array(z.string()),
+  assumptions: z.array(z.string()).max(8),
   confidence: z.enum(['supported', 'tentative', 'unknown']),
 });
 
@@ -74,7 +74,7 @@ export const reviewSchema = z.object({
 
 export const aiResponseSchema = z.object({
   approach: z.object({ summary: z.string().min(1), suitability: z.string(), assumptions: z.array(z.string()).max(8) }),
-  suggestedApproach: z.object({ summary: z.string(), rationale: z.string() }),
+  suggestedApproach: z.object({ summary: z.string(), rationale: z.string() }).optional(),
   codeQuality: z.object({ readability: z.string(), maintainability: z.string() }),
   optimizationSuggestions: z.array(z.string()).max(3),
   complexity: z.object({
@@ -82,12 +82,8 @@ export const aiResponseSchema = z.object({
     suggested: complexitySchema.optional(),
   }),
   findings: z.array(findingSchema).max(8),
-  edgeCases: z.array(z.object({ candidate: z.string(), rationale: z.string(), executed: z.literal(false) })).max(8),
+  edgeCases: z.array(z.object({ candidate: z.string(), rationale: z.string() })).max(8),
   hints: z.array(z.string()).max(3),
-});
-
-export const gatewayAnalysisSchema = z.strictObject({
-  request: analysisRequestSchema,
 });
 
 export type AnalysisRequest = z.infer<typeof analysisRequestSchema>;

@@ -1,12 +1,12 @@
 # BigOwl
 
-BigOwl is an independent Chrome extension for reviewing your own practice code with Gemini. On supported LeetCode layouts, its tab appears beside Submissions in the left pane; Chrome’s side panel remains a fallback. BigOwl reads no LeetCode problem text, submissions, editor state, private APIs or network traffic. Paste your own code and optional context. The review is an AI estimate, not a correctness or test-passage guarantee.
+BigOwl is an independent Chrome extension that reviews your own practice code with your Gemini API key. On supported LeetCode layouts, a BigOwl tab appears beside Submissions in the left pane; Chrome’s side panel is the fallback. BigOwl does not read LeetCode problem text, submissions, editor state, private APIs or network traffic. Paste your own code and optional context. AI feedback is an estimate, not a correctness or test-passage guarantee.
 
-Batch 2.3 uses **AI-only analysis**. There is no offline analysis or mock result when Gemini is unavailable. History, caching, request deduplication and comparison are reserved for Batch 3 after the owner verifies Gemini in Chrome.
+Batch 2.4 uses **browser-only BYOK**. There is no BigOwl account, gateway, pairing token or companion app. History, caching, request deduplication and comparison remain Batch 3 work after the owner verifies Gemini in Chrome. There is no offline or fake analysis when Gemini is unavailable.
 
 ## Build and load on Windows
 
-Use Node.js 22 or 24 and pnpm 11.25.0. From PowerShell in the repository:
+Use Node.js 22.13+ or 24 and pnpm 11.25.0. From PowerShell in this repository:
 
 ```powershell
 pnpm install --frozen-lockfile
@@ -16,39 +16,31 @@ pnpm test
 pnpm build
 ```
 
-Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `apps/extension/.output/chrome-mv3`. Copy the extension ID shown by Chrome. After each rebuild, reload the extension and the LeetCode tab.
+Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `apps/extension/.output/chrome-mv3`. Reload the extension and the LeetCode tab after each rebuild. No terminal process is needed after building or installing the extension.
 
 ## Gemini setup
 
-The local companion is a development script, not a packaged release. It listens only on `127.0.0.1:48183`. The Gemini API key is kept in Windows Credential Manager through `@napi-rs/keyring`; the extension stores a separate random gateway pairing token in Chrome local storage, restricted to trusted extension contexts. The key is never returned to the extension.
+1. Open BigOwl’s gear to visit its separate Settings page. Create a dedicated API key in [Google AI Studio](https://aistudio.google.com/apikey), restricted to the Gemini API where supported.
+2. Paste the key into Settings. Leave **Remember API key on this device** unchecked for session-only storage, or explicitly choose it to keep the key in Chrome extension local storage across restarts. Chrome storage is not an encrypted credential vault; local device or browser-profile access can expose a remembered key. The key is not synced by BigOwl.
+3. Select **Add key** or **Replace key**, then **Validate key and list models**. Validation contacts Gemini without generating content and may use quota. Select a listed model and set an output-token budget. You can replace or remove the key at any time.
+4. Paste your own code and optional context, check the transmission consent box, and choose **Analyze Solution**. This sends only that user-provided input directly to Gemini using your key and may consume quota. Consent resets after each request. There is no automatic generation, retry or provider switch. Cancellation or timeout may occur after Gemini has consumed quota.
 
-In a PowerShell window, generate a fresh token and start the gateway. Replace the extension ID with the one from `chrome://extensions`. Keep the shell open:
-
-```powershell
-$env:BIGOWL_EXTENSION_ID = 'PASTE_32_CHARACTER_EXTENSION_ID'
-$env:BIGOWL_GATEWAY_TOKEN = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-Set-Clipboard $env:BIGOWL_GATEWAY_TOKEN
-pnpm dev:gateway
-```
-
-Open BigOwl’s gear in the extension, paste the token into **Pairing token**, and choose **Connect gateway**. Add your own Gemini API key in that trusted settings page. Choose **Validate key and list models** (a provider model-list request, not content generation), select an available model, and set an output-token budget. The key can be replaced or removed there. If you restart the gateway with a new token, replace the saved pairing token in settings.
-
-Paste your code and optional problem context, check the transmission consent box, then choose **Analyze Solution**. This sends the pasted input through the local gateway to Gemini and may consume quota. Consent resets after a submitted request. There is no automatic request, retry or provider switch. A cancelled or timed-out request may already have consumed quota. Do not use a real key for automated tests.
+Google [recommends a backend proxy for production client apps](https://aistudio.google.com/docs/api-key#security). BigOwl’s owner chose browser-only BYOK for consumer onboarding and accepts the remaining browser-side key risk. Prefer a dedicated, restricted key; monitor your Gemini usage and revoke a key in Google AI Studio if you suspect exposure.
 
 ## Manual Chrome verification
 
-1. Reload the built extension and a LeetCode problem page. Confirm one BigOwl tab beside Submissions; open it and confirm the right code editor remains usable. Click each native Description, Editorial, Solutions and Submissions tab while BigOwl is open, including an already-selected tab; BigOwl should close. Reopen it repeatedly.
-2. Click the gray toolbar icon on a supported problem: it should activate the embedded review. On another website, it should open the side panel. Check the separate centered settings page and light/dark themes.
-3. With no configured key, paste your own C++ code, check consent, and choose **Analyze Solution**. Expect an actionable **Configure API Key** action and no review. With the gateway stopped, expect a connection error and no review.
-4. If you deliberately authorize a provider request with your own key and quota, follow setup above. Validate the key, select a listed model, enter a small original code sample, check consent, and analyze once. Confirm approach, complexity, derivation, code quality, potential issues, edge cases and valid source lines. Inspect actual token usage only if Gemini returns it. Repeat only by choosing Analyze Solution again.
+1. Reload the built extension and a LeetCode problem page. Confirm one BigOwl tab beside Submissions. Open it, verify the right editor remains usable, then click each native Description, Editorial, Solutions and Submissions tab while BigOwl is open, including an already-selected tab. Each click should restore native content. Reopen BigOwl repeatedly.
+2. Click the toolbar icon on a supported problem: it should activate the embedded review. On another site it should open the side panel. Check the separate centered Settings page and light/dark themes.
+3. In the embedded review frame’s DevTools context, evaluate `typeof chrome === 'undefined' || !chrome.storage`; it should be `true` because the review is manifest sandboxed. The wrapper and trusted Settings page remain extension contexts. Confirm the production manifest lists `review.html` under `sandbox.pages` and only `https://generativelanguage.googleapis.com/*` under `host_permissions`.
+4. With no key, paste a small original C++ sample, check consent and choose **Analyze Solution**. Expect **Configure API Key** and no fabricated review. Add a test key, validate, select a model, and remove it; check the masked status. Test session-only storage across a browser restart, then optional remembered storage with a separate test key if desired.
+5. Only if you authorize a real Gemini request with your own key and quota: analyze one original sample. Check approach, complexity, derivation, code quality, potential issues, edge cases and valid source lines. Verify the request uses the `x-goog-api-key` header and fixed Gemini HTTPS host, never a URL key parameter. Repeat only by choosing Analyze Solution again.
 
-The real Gemini smoke test has **not** been performed by the automated suite and remains an owner verification gate before Batch 3.
+Automated tests use fake responses and do not make paid calls. After a live HTTP 200 response failed Zod validation on assumption arrays and enum values, BigOwl now sends Gemini a JSON response schema derived from the same Zod contract used locally. Reload the unpacked extension and perform one owner-authorized analysis to verify this change in Chrome; provider schema enforcement does not verify complexity claims. A successful live analysis after this change has not yet been observed.
 
 ## Architecture and limits
 
-- `apps/extension`: WXT React UI, narrow LeetCode content script, typed background messaging and AI result validation.
-- `apps/local-gateway`: Fastify loopback API, `AIProvider` interface, Gemini REST adapter and Windows Credential Manager adapter.
+- `apps/extension`: WXT React UI, LeetCode content script, sandboxed review page, narrow trusted wrapper, background Gemini adapter and credential storage.
 - `packages/contracts`: shared Zod request, response and review schemas.
-- `docs/hld.md`, `docs/lld.md`, `docs/security.md`, `docs/api.md`, `docs/decisions/0005-ai-only.md`: data flow, security and the simplification decision.
+- `docs/hld.md`, `docs/lld.md`, `docs/security.md`, `docs/api.md`, `docs/privacy-policy-draft.md` and `docs/decisions/`: design, boundaries and decisions.
 
-Gemini output is validated for shape; out-of-range source-line references are removed. Neither step proves that a complexity estimate or finding is correct. Results remain in React memory for the current UI session. BigOwl is not affiliated with LeetCode and is intended for authorized practice, not live contest assistance.
+The sandboxed embedded review cannot call extension APIs or directly read credential storage. Its wrapper can access extension APIs and is deliberately small; it accepts only validated messages from its own child. The background retrieves keys and calls Gemini. Chrome extension storage does not protect against a compromised browser, malicious extension or local malware. Zod and source-line checks reduce malformed output but cannot verify AI claims. Reviews remain in React memory during this batch. BigOwl is not affiliated with LeetCode and is for authorized practice, not live contest assistance.

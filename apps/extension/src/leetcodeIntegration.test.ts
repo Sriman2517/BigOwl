@@ -73,7 +73,7 @@ describe('LeetCode integration lifecycle', () => {
     }));
     expect(send).toHaveBeenCalledWith({ type: 'bigowl:theme', dark: false }, 'chrome-extension://example');
   });
-  it('routes Settings only from its own embedded frame through the extension runtime', async () => {
+  it('does not relay frame messages containing settings or credentials to runtime', async () => {
     const sendMessage = vi.fn().mockResolvedValue({ opened: true });
     vi.stubGlobal('browser', { runtime: { sendMessage } });
     try {
@@ -86,7 +86,7 @@ describe('LeetCode integration lifecycle', () => {
       request('chrome-extension://example', window);
       expect(sendMessage).not.toHaveBeenCalled();
       request('chrome-extension://example', frame.contentWindow);
-      expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'bigowl:open-settings' });
+      expect(sendMessage).not.toHaveBeenCalled();
       await Promise.resolve();
     } finally {
       vi.unstubAllGlobals();

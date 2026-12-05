@@ -22,6 +22,12 @@ describe('AI-only orchestration', () => {
   it('rejects malformed AI output rather than generating a fallback review', async () => {
     await expect(analyzeAI(request, async () => ({ review: {} }), new AbortController().signal)).rejects.toMatchObject({ code: 'bad_schema' });
   });
+  it('marks provider-suggested edge cases as unexecuted without asking Gemini to assert execution', async () => {
+    const response = { ...ai, suggestedApproach: undefined, edgeCases: [{ candidate: 'Empty input', rationale: 'Check the stated constraints.' }] };
+    const review = await analyzeAI(request, async () => ({ review: response }), new AbortController().signal);
+    expect(review.suggestedApproach).toBeUndefined();
+    expect(review.edgeCases).toEqual([{ candidate: 'Empty input', rationale: 'Check the stated constraints.', executed: false }]);
+  });
   it('propagates provider failure without a static or mock review', async () => {
     await expect(analyzeAI(request, async () => { throw new Error('network unavailable'); }, new AbortController().signal)).rejects.toThrow('network unavailable');
   });

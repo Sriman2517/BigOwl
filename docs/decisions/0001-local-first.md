@@ -8,7 +8,7 @@ The side panel accepts only user-pasted code and context. Batch 1 keeps the acti
 
 ## Why
 
-A runnable, honest vertical slice lets us verify the extension UI, contracts, and build before adding secrets, persistence, or a billed provider. The first real integration will need a separate authenticated loopback gateway and explicit consent.
+A runnable, honest vertical slice let us verify the extension UI, contracts and build before adding secrets, persistence or a billed provider. The initial real integration used a separate authenticated loopback gateway and explicit consent. The gateway was later superseded for public onboarding by [ADR 0006](0006-browser-byok-sandbox.md).
 
 ## Alternatives considered
 

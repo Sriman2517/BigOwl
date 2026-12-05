@@ -1,3 +1,3 @@
-# Batch 2.3 dependency notes
+# Batch 2.4 dependency notes
 
-`web-tree-sitter` and `tree-sitter-cpp`, their WASM assets, copy script and native-build allowlist entries were removed with the custom analyzer. The remaining gateway uses pinned Fastify 5.12.8 and `@napi-rs/keyring` 2.1.2; the extension keeps WXT, React, Tailwind and CodeMirror. See the workspace manifests and lockfile for exact versions. A complete transitive license and packaged binary review remains a release gate. The gateway currently supports Windows Credential Manager only.
+The Windows Fastify gateway, `@napi-rs/keyring`, pairing token and localhost permission were removed from the public-release path. The Gemini REST adapter moved into the extension background; it uses native `fetch` and existing shared Zod contracts, with no provider SDK. The extension retains WXT, React, Tailwind and CodeMirror. The old Tree-sitter WASM assets and parser had already been removed in Batch 2.3. See package manifests and `pnpm-lock.yaml` for pinned versions. A complete transitive license and packaged extension review remains a release gate.

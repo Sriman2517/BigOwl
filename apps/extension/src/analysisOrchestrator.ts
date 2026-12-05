@@ -22,7 +22,7 @@ function checkedEvidence(response: AIResponse, source: string): { response: AIRe
 export async function analyzeAI(raw: AnalysisRequest, aiAnalyze: AIAnalyze, signal: AbortSignal): Promise<Review> {
   const request = analysisRequestSchema.parse(raw);
   if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-  const bytes = new TextEncoder().encode(JSON.stringify({ request, version: 'ai-only-v1' }));
+  const bytes = new TextEncoder().encode(JSON.stringify({ request, version: 'ai-only-v2' }));
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   const fingerprint = Array.from(new Uint8Array(digest), (part) => part.toString(16).padStart(2, '0')).join('');
   const result = await aiAnalyze(request);
@@ -31,10 +31,11 @@ export async function analyzeAI(raw: AnalysisRequest, aiAnalyze: AIAnalyze, sign
   if (!parsed.success) throw new AnalysisError('bad_schema', 'Gemini returned an invalid review. No analysis was saved; retry manually.');
   const { response, warnings } = checkedEvidence(parsed.data, request.source);
   const review = reviewSchema.safeParse({
-    schemaVersion: 2, analysisVersion: 'ai-only-1', promptVersion: 'ai-only-v1', fingerprint,
+    schemaVersion: 2, analysisVersion: 'ai-only-1', promptVersion: 'ai-only-v2', fingerprint,
     createdAt: new Date().toISOString(), source: request.source, language: request.language,
     title: request.title ?? '', context: request.context, status: 'completed',
     ...response,
+    edgeCases: response.edgeCases.map((item) => ({ ...item, executed: false as const })),
     usage: { provider: 'Gemini', model: request.model, cached: false,
       inputTokens: result.inputTokens, outputTokens: result.outputTokens, warnings },
   });

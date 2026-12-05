@@ -4,6 +4,8 @@ import { App } from './App';
 import { AnalysisClientError } from './analysisClient';
 
 const analyzeMock = vi.hoisted(() => vi.fn());
+const bridgeMock = vi.hoisted(() => vi.fn().mockResolvedValue({ opened: true }));
+vi.mock('./reviewBridgeClient', () => ({ requestReviewBridge: bridgeMock, isSandboxedReview: () => false }));
 vi.mock('./CodeEditor', () => ({ CodeEditor: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => <textarea aria-label="Solution code" value={value} onChange={(event) => onChange(event.target.value)} /> }));
 vi.mock('./analysisClient', () => ({
   AnalysisClientError: class extends Error { constructor(readonly code: string, message: string) { super(message); } },
@@ -19,7 +21,7 @@ const review = {
 beforeEach(() => {
   analyzeMock.mockReset(); analyzeMock.mockResolvedValue(review);
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
-  vi.stubGlobal('browser', { storage: { local: { get: vi.fn().mockResolvedValue({}), set: vi.fn().mockResolvedValue(undefined), remove: vi.fn().mockResolvedValue(undefined) } }, runtime: { openOptionsPage: vi.fn().mockResolvedValue(undefined) } });
+  vi.stubGlobal('browser', { storage: { local: { get: vi.fn().mockResolvedValue({}), set: vi.fn().mockResolvedValue(undefined), remove: vi.fn().mockResolvedValue(undefined) } }, runtime: { openOptionsPage: vi.fn().mockResolvedValue(undefined), sendMessage: vi.fn().mockResolvedValue({ ok: true, configured: false, remember: false }) } });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -48,13 +50,13 @@ describe('AI-only review UI', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Configure API Key' })).toBeTruthy());
     expect(screen.queryByRole('article')).toBeNull();
   });
-  it('shows an actionable gateway error without a fake result', async () => {
-    analyzeMock.mockRejectedValue(new AnalysisClientError('network', 'Local gateway is unavailable. Start it and retry.'));
+  it('shows an actionable provider network error without a fake result', async () => {
+    analyzeMock.mockRejectedValue(new AnalysisClientError('network', 'Cannot reach Gemini. Check the network and retry manually.'));
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Load example' }));
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Analyze Solution' }));
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Start it and retry'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Check the network'));
     expect(screen.queryByRole('article')).toBeNull();
   });
   it('opens History by keyboard and trusted Settings from the header gear', () => {
@@ -84,10 +86,10 @@ describe('trusted and embedded settings', () => {
     expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.getByRole('region', { name: 'Settings' }).closest('.bigowl-settings-container')).toBeTruthy();
   });
-  it('routes the embedded gear to the parent', () => {
-    const postMessage = vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
+  it('routes the embedded gear through the review bridge', () => {
+    bridgeMock.mockClear();
     render(<App embedded />);
     fireEvent.click(screen.getByRole('button', { name: 'Open BigOwl settings' }));
-    expect(postMessage).toHaveBeenCalledWith({ type: 'bigowl:open-settings' }, 'https://leetcode.com');
+    expect(bridgeMock).toHaveBeenCalledWith('settings');
   });
 });

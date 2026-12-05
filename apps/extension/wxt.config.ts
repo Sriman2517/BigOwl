@@ -10,7 +10,9 @@ export default defineConfig({
     version: '0.1.0',
     action: { default_title: 'Open BigOwl' },
     permissions: ['activeTab', 'sidePanel', 'storage'],
-    host_permissions: ['http://127.0.0.1:48183/*'],
-    web_accessible_resources: [{ resources: ['embedded.html', 'chunks/*', 'assets/*'], matches: ['https://leetcode.com/*'] }],
+    host_permissions: ['https://generativelanguage.googleapis.com/*'],
+    sandbox: { pages: ['review.html'] },
+    content_security_policy: { sandbox: "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'" },
+    web_accessible_resources: [{ resources: ['embedded.html', 'review.html', 'chunks/*', 'assets/*'], matches: ['https://leetcode.com/*'] }],
   },
 });

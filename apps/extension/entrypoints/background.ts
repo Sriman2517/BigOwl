@@ -1,29 +1,51 @@
 import { ACTIVATE_EMBEDDED, routeToolbarClick } from '../src/toolbarRouting';
 import { OPEN_SETTINGS } from '../src/settingsMessage';
-import { AI_ANALYZE, gatewayRequest, type AIAnalyzeMessage, type GatewayReview } from '../src/gatewayClient';
-import { analysisRequestSchema } from '@bigowl/contracts';
-import { analyzeAI } from '../src/analysisOrchestrator';
+import { handlePrivilegedMessage, permittedSender, trustedEmbeddedSender } from '../src/backgroundMessages';
+import { restrictCredentialStorage } from '../src/credentialStore';
+import { diagnosticErrorKind, isCredentialOperation } from '../src/credentialDiagnostics';
+import { AI_ANALYZE } from '../src/extensionMessages';
 
 export default defineBackground(() => {
   void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
-  void browser.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
-  browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse: (response: unknown) => void) => {
-    if (sender.id !== browser.runtime.id || !sender.url?.startsWith(browser.runtime.getURL('')) || !message || typeof message !== 'object' || (message as { type?: unknown }).type !== AI_ANALYZE) return;
-    const parsed = analysisRequestSchema.safeParse((message as AIAnalyzeMessage).request);
-    if (!parsed.success) { sendResponse({ ok: false, code: 'invalid_request', message: 'Analysis request is invalid.' }); return; }
-    void analyzeAI(parsed.data, (request) => gatewayRequest<GatewayReview>('/v1/analysis', 'POST', { request }), new AbortController().signal)
-      .then((review) => sendResponse({ ok: true, review }))
-      .catch((cause: unknown) => sendResponse({ ok: false, code: cause instanceof Error && 'code' in cause ? cause.code : 'gateway_error', message: cause instanceof Error ? cause.message : 'Gateway request failed.' }));
+  const storageReady = restrictCredentialStorage().then(() => {
+    console.info('[BigOwl] credential storage access restricted');
     return true;
+  }, (cause: unknown) => {
+    console.error('[BigOwl] credential storage initialization failed', { errorKind: diagnosticErrorKind(cause) });
+    return false;
   });
-  browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse: (response: { opened: boolean }) => void) => {
-    if (sender.id !== browser.runtime.id || !sender.tab || !message || typeof message !== 'object' || (message as { type?: unknown }).type !== OPEN_SETTINGS) return;
-    void browser.runtime.openOptionsPage()
-      .then(() => sendResponse({ opened: true }))
-      .catch((error) => {
-        console.error('[BigOwl] settings page failed to open', error);
-        sendResponse({ opened: false });
-      });
+  browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse: (response: unknown) => void) => {
+    if (!message || typeof message !== 'object') return;
+    const type = (message as { type?: unknown }).type;
+    if (type === OPEN_SETTINGS) {
+      const wrapper = trustedEmbeddedSender(sender, browser.runtime.id, browser.runtime.getURL('/'));
+      if (!wrapper) return;
+      void browser.runtime.openOptionsPage().then(() => sendResponse({ opened: true })).catch(() => sendResponse({ opened: false }));
+      return true;
+    }
+    const extensionUrl = browser.runtime.getURL('/');
+    const authorized = typeof type === 'string' && permittedSender(sender, browser.runtime.id, extensionUrl, type);
+    if (type === AI_ANALYZE) console.info('[BigOwl] analysis message received', { authorized, fromEmbeddedWrapper: trustedEmbeddedSender(sender, browser.runtime.id, extensionUrl) });
+    if (isCredentialOperation(type)) console.info('[BigOwl] credential message received', {
+      operation: type, authorized,
+      idMatches: sender.id === browser.runtime.id,
+      urlMatches: sender.url === `${extensionUrl}options.html`,
+      originMatches: sender.origin === extensionUrl.slice(0, -1),
+      frameId: sender.frameId ?? null,
+      tabAttached: !!sender.tab,
+    });
+    if (!authorized) return;
+    void storageReady.then(async (ready) => {
+      if (!ready) return { ok: false, code: 'storage_unavailable', message: 'Chrome credential storage is unavailable. Reload BigOwl and retry.' };
+      return handlePrivilegedMessage(message, sender);
+    }).then((response) => {
+      if (isCredentialOperation(type)) console.info('[BigOwl] credential message replied', { operation: type, outcome: response && typeof response === 'object' && 'ok' in response && response.ok === true ? 'ok' : 'error' });
+      if (type === AI_ANALYZE) console.info('[BigOwl] analysis message replied', { outcome: response && typeof response === 'object' && 'ok' in response && response.ok === true ? 'ok' : 'error' });
+      sendResponse(response ?? { ok: false, code: 'invalid_request', message: 'BigOwl could not process this request.' });
+    }).catch((cause: unknown) => {
+      console.error('[BigOwl] background message failed', { operation: isCredentialOperation(type) ? type : type === AI_ANALYZE ? 'ai-analyze' : 'other', errorKind: diagnosticErrorKind(cause) });
+      sendResponse({ ok: false, code: 'storage_unavailable', message: 'Chrome credential storage is unavailable. Reload BigOwl and retry.' });
+    });
     return true;
   });
   browser.action.onClicked.addListener((tab) => {

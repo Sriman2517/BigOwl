@@ -1,29 +1,32 @@
-# BigOwl UI architecture (Batch 1.1)
+# BigOwl architecture (Batch 2.2)
 
 ```mermaid
 flowchart LR
-  L[LeetCode visible problem layout] --> C[WXT isolated content script]
-  C --> T[BigOwl Shadow DOM tab]
-  C --> F[Extension-origin iframe over left content]
-  F --> R[Shared React review UI]
-  S[Chrome side panel fallback] --> R
-  A[Toolbar action] --> B[Background router]
-  B -->|activation message and acknowledgment| C
-  B -->|unavailable or other site| S
-  F -->|Settings request| C
-  C -->|validated runtime message| B
-  B -->|open options page| O
-  O[Trusted extension options page] --> R
+  LC[LeetCode public DOM] --> CS[WXT content script]
+  CS --> TAB[Shadow DOM BigOwl tab]
+  TAB --> FRAME[Extension-origin embedded frame]
+  FRAME --> UI[Shared React Review UI]
+  SP[Chrome side panel fallback] --> UI
+  UI --> W[Extension document Web Worker]
+  W --> WASM[Bundled Tree-sitter C++ WASM]
+  UI --> ORCH[Analysis orchestrator]
+  ORCH --> BG[MV3 background message boundary]
+  BG --> GW[Authenticated 127.0.0.1 gateway]
+  GW --> KM[Windows Credential Manager]
+  GW --> GEM[Gemini REST API]
+  SETTINGS[Trusted options page] --> GW
 ```
 
-The content script runs only on `https://leetcode.com/problems/*`. It checks the observed public DOM IDs `description_tab`, `submissions_tab`, and `code_tab`, their FlexLayout parent boundaries, and available width. It never reads page text, submission content, or editor values. If the expected left and right panes are missing or too narrow, it adds nothing; the toolbar side panel remains usable.
+The content script only places and manages the BigOwl tab and frame. It reads no LeetCode content. Native tab clicks close the frame; the right editor remains outside its bounds. The toolbar action uses acknowledgment-based activation and opens Chrome’s side panel if activation fails or the site is unsupported. Batch 1.1 manual Chrome checks covered this behavior; Batch 2 has not changed the content script.
 
-On a supported layout, the script inserts one Shadow DOM button after Submissions and one extension-origin iframe positioned over the left content rectangle. LeetCode places its active `.flexlayout__tab` content as a sibling of the tab sets, so the overlay mounts as the final child of their shared `.flexlayout__layout` layer. This keeps it above Description while its measured bounds stay within the left pane. The iframe reuses `App` from the side panel. Both surfaces show only Review and History as primary tabs. Native LeetCode nodes remain mounted beneath it; clicking a native tab hides the frame. The right code editor stays outside the overlay bounds. The embedded body has no minimum width, and the light canvas is white; the dark canvas uses neutral charcoal colors. The frame accepts only a light/dark theme message from the content script. A header gear in the embedded frame sends a Settings request that the content script checks against the frame's origin and window, then forwards to the background service worker to open the trusted extension options page. The side panel gear opens that page directly. The settings page uses a centered 640 px maximum width; no credential UI is embedded in LeetCode. The independent-extension notice sits in the footer.
+The shared UI snapshots user-pasted source and context and sends source to a bundled worker, which loads local WASM and traverses C++ syntax. Batch 2.2 separates scoped symbol/type and size-alias resolution, a centralized STL cost registry, symbolic bound composition, and the analyzer's bounded traversal and evidence reporting. Known loop initialization, condition and progress are checked before costs are multiplied. Local container growth is bounded by enclosing loops. Hash operations distinguish expected from collision worst case; vector and string append use amortized sequence bounds. Unsupported calls, changed bounds, unknown key/element costs and custom comparison work abstain. Source observations stay in expandable evidence; the complexity card presents the inference and its assumptions. Details and evaluation are in [static analyzer design](static-analyzer.md) and [benchmark results](static-benchmark.md).
+
+In hybrid mode the user selects Gemini and consents to transmission. The UI sends a validated request and static facts through a typed message to the background service worker. The background orchestrates static-only or hybrid aggregation and calls only the fixed local gateway URL; it never receives the API key. The gateway authenticates the pairing token and supplied Origin, reads the key from Windows Credential Manager, calls only the fixed Gemini HTTPS endpoint, validates structured JSON and returns a review. The background cross-checks AI complexity against supported static estimates. A static Unknown never replaces an AI result; the review marks that AI estimate as not statically verified. Provider failure yields static findings.
+
+Chrome may omit Origin on a privileged extension service-worker fetch. The gateway accepts that only with a valid pairing token, while rejecting every supplied foreign Origin and Host. Results stay in React memory; no history, cache, durable jobs or comparison exists in Batch 2. Cancellation stops local worker work and discards late UI results, but cannot guarantee that an already sent Gemini request was not billed. The gateway has a 45-second provider deadline and does not automatically retry.
+
+The worker runs in an extension document, not the MV3 service worker. The manifest allows packaged scripts and `wasm-unsafe-eval`, required by Chrome for WebAssembly. The Tree-sitter package contains Emscripten `eval` branches in its JS bundle; CSP does not permit them, and the shipped WASM exports do not use them. The owner manually verified the Batch 2 static worker in Chrome; Batch 2.2 inference changes require a new manual smoke test. Automated tests parse using the exact WASM bytes copied into the extension package, but do not replace that browser check.
 
 ## Planned problem-specific History (Batch 3)
 
-History will derive a problem key from the public problem URL's platform and slug when the active tab is a supported coding problem. Reviews for that key appear by default, with approach, time complexity, auxiliary space complexity and timestamp per attempt, a same-problem comparison action and an optional View all history link. A composite IndexedDB index on `[platform+problemSlug+createdAt]` will serve newest-first problem queries without scanning all reviews. An empty state will state that no analyses exist for the current problem. A non-problem page will show a neutral state and allow View all history. SPA route changes will update the key, cancel or supersede the previous query and discard responses whose key no longer matches. This uses no LeetCode internal API, private state or scraped problem database. IndexedDB history and comparison remain unimplemented until Batch 3.
-
-Mutation observers, resize observation, and WXT location-change events reconcile SPA re-renders and panel resizing. A pointer press on BigOwl is handled in capture phase before FlexLayout can replace the injected node; the requested open state survives a same-route remount. A pointer press or click on any native tab in the left tab container closes the overlay, including a tab LeetCode already considers selected; the native event continues to LeetCode. Route changes reset the open state. The embedded React page sends a ready message before the content script sends theme updates, so the initial `about:blank` frame cannot receive an extension-targeted message. The script removes its button, frame, and listeners when its context is invalidated or the layout no longer matches. The selectors are intentionally fail-closed because LeetCode can change its DOM without notice. No browser integration smoke test is implied by the build; manual Chrome verification is required after each selector change.
-
-The background action handler uses temporary `activeTab` access to route toolbar clicks by URL. On a supported LeetCode problem page it sends an activation message to the existing content script and requires a success acknowledgment before leaving the side panel closed. A missing script or failed acknowledgment triggers `sidePanel.open`; other sites open it directly in the action handler. Chrome requires a user gesture for `sidePanel.open`, so the asynchronous fallback path needs a real Chrome smoke test after each change to this routing. The extension does not request `tabs`, `scripting`, or broader host access for this behavior.
+History will derive platform and slug from the public problem URL. A composite IndexedDB index `[platform+problemSlug+createdAt]` will serve attempts for the current problem, showing approach, time, auxiliary space and timestamp. Users can compare same-problem attempts or choose View all history. An empty state will explain when no reviews exist. SPA route changes must invalidate the old problem query. No LeetCode internal API or scraped database is involved. Persistence and comparison are not part of Batch 2.

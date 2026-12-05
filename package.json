@@ -8,9 +8,10 @@
   },
   "scripts": {
     "dev": "pnpm --filter @bigowl/extension dev",
+    "dev:gateway": "pnpm --filter @bigowl/local-gateway dev",
     "build": "pnpm --filter @bigowl/extension build",
     "lint": "eslint .",
-    "typecheck": "pnpm --filter @bigowl/contracts typecheck && pnpm --filter @bigowl/extension typecheck",
+    "typecheck": "pnpm --filter @bigowl/contracts typecheck && pnpm --filter @bigowl/extension typecheck && pnpm --filter @bigowl/local-gateway typecheck",
     "test": "vitest run"
   },
   "devDependencies": {
@@ -18,6 +19,7 @@
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.13",
+    "@types/node": "22.19.0",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "eslint": "9.39.5",
@@ -25,6 +27,7 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.14.0",
     "jsdom": "26.1.0",
+    "tsx": "4.20.6",
     "typescript": "5.9.3",
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.1"

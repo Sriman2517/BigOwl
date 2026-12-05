@@ -4,18 +4,23 @@ import { cleanup } from '@testing-library/react';
 import { App } from './App';
 
 vi.mock('./CodeEditor', () => ({ CodeEditor: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => <textarea aria-label="Solution code" value={value} onChange={(event) => onChange(event.target.value)} /> }));
+vi.mock('./analysisClient', async () => {
+  const { analyzeMock } = await import('./mockAnalysis');
+  return { loadAnalysisPreferences: async () => ({ model: '', maxOutputTokens: 2000 }), analyzeRequest: analyzeMock };
+});
 
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal('browser', { storage: { local: { get: vi.fn().mockResolvedValue({}), set: vi.fn().mockResolvedValue(undefined), remove: vi.fn().mockResolvedValue(undefined) } }, runtime: { openOptionsPage: vi.fn().mockResolvedValue(undefined) } });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('side panel', () => {
-  it('shows two tabs and a fixture review without a network call', async () => {
+  it('shows two tabs and a local review without a network call', async () => {
     render(<App />);
     expect(screen.getAllByRole('tab')).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'Load example' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze mock' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze locally' }));
     await waitFor(() => expect(screen.getByText('O(n²)')).toBeTruthy());
     expect(screen.getByText(/No code was executed/)).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: 'Solution code' }), { target: { value: 'changed' } });

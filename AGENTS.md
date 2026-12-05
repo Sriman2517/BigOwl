@@ -1,6 +1,10 @@
 # BigOwl — Project specification and coding-agent instructions
 
-**Status:** Batch 1 implemented; Batch 1.1 LeetCode UI integration approved. **Target:** Chrome desktop, Manifest V3. **Product name:** BigOwl (verify branding availability before publishing).
+**Status:** Batch 1 and Batch 1.1 manually verified; Batch 2 static worker manually verified in Chrome. Batch 2.2 adds scoped C++ symbols, a focused STL cost registry and a labeled static benchmark. Refreshed Batch 2.2 Chrome checks are pending. **Target:** Chrome desktop, Manifest V3. **Product name:** BigOwl (verify branding availability before publishing).
+
+## Batch 2 implementation note
+
+Batch 2 adds bundled C++ Tree-sitter WASM in an extension document worker, a Gemini REST adapter behind a loopback Fastify gateway, and Windows Credential Manager storage for the provider key. The owner approved persisting a separate random gateway pairing token in Chrome local extension storage across service-worker restarts. Restrict that storage area to trusted extension contexts; the embedded extension-origin frame can still technically access it, so never put the Gemini key there. Hybrid requests require explicit mode selection and transmission consent. Static-only mode needs no gateway. Browser and real-provider smoke tests remain manual gates; automated tests use fake provider responses. Batch 3 persistence, cache, deduplication, history and comparison are still out of scope.
 
 ## Batch 1.1 approved UI amendment
 

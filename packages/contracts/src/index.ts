@@ -32,7 +32,10 @@ export const findingSchema = z.object({
 
 export const complexitySchema = z.object({
   time: z.string(),
+  worstCaseTime: z.string().optional(),
   auxiliarySpace: z.string(),
+  spaceConfidence: z.enum(['supported', 'tentative', 'unknown']).optional(),
+  variables: z.array(z.object({ symbol: z.string(), meaning: z.string() })).optional(),
   derivation: z.string(),
   assumptions: z.array(z.string()),
   confidence: z.enum(['supported', 'tentative', 'unknown']),
@@ -44,6 +47,14 @@ export const staticFactsSchema = z.object({
   language: languageSchema,
   observations: z.array(z.object({ message: z.string(), range: sourceRangeSchema.optional() })),
   parseErrors: z.boolean(),
+  time: z.string().optional(),
+  worstCaseTime: z.string().optional(),
+  auxiliarySpace: z.string().optional(),
+  spaceConfidence: z.enum(['supported', 'tentative', 'unknown']).optional(),
+  variables: z.array(z.object({ symbol: z.string(), meaning: z.string() })).optional(),
+  derivation: z.string().optional(),
+  confidence: z.enum(['supported', 'tentative', 'unknown']).optional(),
+  assumptions: z.array(z.string()).optional(),
 });
 
 export const providerInputSchema = z.object({
@@ -63,8 +74,12 @@ export const reviewSchema = z.object({
   context: z.string(),
   status: z.enum(['completed', 'partial', 'static-only']),
   approach: z.object({ summary: z.string(), suitability: z.string(), assumptions: z.array(z.string()) }),
+  suggestedApproach: z.object({ summary: z.string(), rationale: z.string() }).optional(),
+  codeQuality: z.object({ readability: z.string(), maintainability: z.string() }).optional(),
+  optimizationSuggestions: z.array(z.string()).max(3).optional(),
   complexity: z.object({ current: complexitySchema, suggested: complexitySchema.optional() }),
   findings: z.array(findingSchema),
+  staticEvidence: z.array(z.object({ message: z.string(), range: sourceRangeSchema.optional() })).optional(),
   edgeCases: z.array(z.object({ candidate: z.string(), rationale: z.string(), executed: z.literal(false) })),
   hints: z.array(z.string()).max(3),
   usage: z.object({
@@ -78,6 +93,25 @@ export const reviewSchema = z.object({
   }),
 });
 
+export const aiResponseSchema = z.object({
+  approach: z.object({ summary: z.string().min(1), suitability: z.string(), assumptions: z.array(z.string()).max(8) }),
+  suggestedApproach: z.object({ summary: z.string(), rationale: z.string() }),
+  codeQuality: z.object({ readability: z.string(), maintainability: z.string() }),
+  optimizationSuggestions: z.array(z.string()).max(3),
+  complexity: z.object({
+    current: complexitySchema,
+    suggested: complexitySchema.optional(),
+  }),
+  findings: z.array(findingSchema.omit({ origin: true }).extend({ origin: z.literal('ai') })).max(8),
+  edgeCases: z.array(z.object({ candidate: z.string(), rationale: z.string(), executed: z.literal(false) })).max(8),
+  hints: z.array(z.string()).max(3),
+});
+
+export const gatewayAnalysisSchema = z.object({
+  request: analysisRequestSchema,
+  staticFacts: staticFactsSchema,
+});
+
 export type AnalysisRequest = z.infer<typeof analysisRequestSchema>;
 export type Finding = z.infer<typeof findingSchema>;
 export type StaticFacts = z.infer<typeof staticFactsSchema>;
@@ -85,3 +119,4 @@ export type ProviderInput = z.infer<typeof providerInputSchema>;
 export type Review = z.infer<typeof reviewSchema>;
 export type Language = z.infer<typeof languageSchema>;
 export type SourceRange = z.infer<typeof sourceRangeSchema>;
+export type AIResponse = z.infer<typeof aiResponseSchema>;

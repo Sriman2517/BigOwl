@@ -1,8 +1,24 @@
 import { ACTIVATE_EMBEDDED, routeToolbarClick } from '../src/toolbarRouting';
 import { OPEN_SETTINGS } from '../src/settingsMessage';
+import { AI_ANALYZE, gatewayRequest, type AIAnalyzeMessage, type GatewayReview } from '../src/gatewayClient';
+import { providerInputSchema } from '@bigowl/contracts';
+import { analyzeHybrid } from '../src/analysisOrchestrator';
 
 export default defineBackground(() => {
   void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
+  void browser.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+  browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse: (response: unknown) => void) => {
+    if (sender.id !== browser.runtime.id || !sender.url?.startsWith(browser.runtime.getURL('')) || !message || typeof message !== 'object' || (message as { type?: unknown }).type !== AI_ANALYZE) return;
+    const parsed = providerInputSchema.safeParse((message as AIAnalyzeMessage).input);
+    if (!parsed.success) { sendResponse({ ok: false, code: 'invalid_request', message: 'Analysis request is invalid.' }); return; }
+    void analyzeHybrid(parsed.data.request, {
+      staticAnalyze: async () => parsed.data.staticFacts,
+      aiAnalyze: async (request, facts) => gatewayRequest<GatewayReview>('/v1/analysis', 'POST', { request, staticFacts: facts }),
+    }, new AbortController().signal)
+      .then((review) => sendResponse({ ok: true, review }))
+      .catch((cause: unknown) => sendResponse({ ok: false, code: cause instanceof Error && 'code' in cause ? cause.code : 'gateway_error', message: cause instanceof Error ? cause.message : 'Gateway request failed.' }));
+    return true;
+  });
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse: (response: { opened: boolean }) => void) => {
     if (sender.id !== browser.runtime.id || !sender.tab || !message || typeof message !== 'object' || (message as { type?: unknown }).type !== OPEN_SETTINGS) return;
     void browser.runtime.openOptionsPage()

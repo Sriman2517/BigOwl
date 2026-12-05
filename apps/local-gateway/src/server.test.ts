@@ -25,4 +25,19 @@ describe('local gateway boundary', () => {
     expect(listed.json()).toEqual({ configured: true });
     await app.close();
   });
+  it('accepts only AI requests and passes user input to the selected provider', async () => {
+    const keys: KeyStore = { get: async () => 'test-key', set: async () => {}, remove: async () => {} };
+    const analyze = vi.fn().mockResolvedValue({ review: { approach: { summary: 'One return.' } } });
+    const provider: AIProvider = { models: vi.fn().mockResolvedValue(['gemini-test']), analyze };
+    const app = createServer({ token: 'test-pairing-token', extensionId: 'abcdefghijklmnopabcdefghijklmnop', keys, provider });
+    const request = { source: 'int f(){return 1;}', language: 'cpp', context: 'Return one.', transmissionConsent: true, provider: 'gemini', model: 'gemini-test', maxOutputTokens: 2000 };
+    expect((await app.inject({ method: 'POST', url: '/v1/analysis', headers, payload: { request: { ...request, transmissionConsent: false } } })).statusCode).toBe(400);
+    const invalid = await app.inject({ method: 'POST', url: '/v1/analysis', headers, payload: { request, staticFacts: {} } });
+    expect(invalid.statusCode).toBe(400);
+    const response = await app.inject({ method: 'POST', url: '/v1/analysis', headers, payload: { request } });
+    expect(response.statusCode).toBe(200);
+    expect(analyze).toHaveBeenCalledWith(request, 'test-key');
+    expect(response.body).not.toContain('test-key');
+    await app.close();
+  });
 });

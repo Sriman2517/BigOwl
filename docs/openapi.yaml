@@ -21,14 +21,11 @@ components:
         message: { type: string }
     AnalysisInput:
       type: object
-      required: [request, staticFacts]
+      required: [request]
       properties:
         request:
           type: object
           description: Validated AnalysisRequest from packages/contracts.
-        staticFacts:
-          type: object
-          description: Validated StaticFacts from packages/contracts.
 paths:
   /health:
     get:

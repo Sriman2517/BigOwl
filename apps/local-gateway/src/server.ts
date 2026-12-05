@@ -56,7 +56,7 @@ export function createServer(config: { token: string; extensionId: string; keys:
     if (!key) throw new ProviderError('invalid_credentials', 'Add a Gemini key in Settings.', 401);
     const models = await config.provider.models(key);
     if (!models.includes(parsed.data.request.model ?? '')) throw new ProviderError('model_unavailable', 'Selected model is unavailable for this key.', 400);
-    return config.provider.analyze(parsed.data, key);
+    return config.provider.analyze(parsed.data.request, key);
   });
   return app;
 }

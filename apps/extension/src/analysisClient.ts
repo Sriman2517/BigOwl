@@ -1,18 +1,15 @@
-import { reviewSchema, type AnalysisRequest, type ProviderInput } from '@bigowl/contracts';
+import { reviewSchema, type AnalysisRequest } from '@bigowl/contracts';
 import { AI_ANALYZE, MODEL_KEY, BUDGET_KEY, type AIAnalyzeReply } from './gatewayClient';
-import { analyzeStatic } from './staticClient';
+
+export class AnalysisClientError extends Error {
+  constructor(readonly code: string, message: string) { super(message); }
+}
 
 export async function analyzeRequest(request: AnalysisRequest, signal: AbortSignal) {
-  const staticFacts = request.language === 'cpp' ? await analyzeStatic(request.source, signal) : {
-    schemaVersion: 1 as const, analyzerVersion: 'unsupported-python', language: 'python' as const,
-    observations: [{ message: 'Python static analysis is not available in Batch 2.' }], parseErrors: false,
-    time: 'Unknown', auxiliarySpace: 'Unknown', confidence: 'unknown' as const, assumptions: [],
-  };
   if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-  const input: ProviderInput = { request, staticFacts };
-  const reply = await browser.runtime.sendMessage({ type: AI_ANALYZE, input }) as AIAnalyzeReply;
+  const reply = await browser.runtime.sendMessage({ type: AI_ANALYZE, request }) as AIAnalyzeReply;
   if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-  if (!reply?.ok) throw new Error(reply?.message ?? 'Analysis failed.');
+  if (!reply?.ok) throw new AnalysisClientError(reply?.code ?? 'analysis_failed', reply?.message ?? 'Analysis failed.');
   return reviewSchema.parse(reply.review);
 }
 

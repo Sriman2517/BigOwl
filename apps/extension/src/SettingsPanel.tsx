@@ -69,7 +69,7 @@ export function SettingsPanel({ theme, setTheme }: { theme: Theme; setTheme: (th
     </div>
     <div className="space-y-2 border-t border-[var(--border)] pt-4">
       <h3 className="text-sm font-semibold">Gemini</h3>
-      <p className="text-xs text-[var(--muted)]">Your API key is sent only to the local gateway and stored in Windows Credential Manager. BigOwl sends your pasted code and optional context to Gemini only when you select hybrid analysis and click Analyze. Provider usage may incur charges.</p>
+      <p className="text-xs text-[var(--muted)]">Your API key is sent only to the local gateway and stored in Windows Credential Manager. BigOwl sends your pasted code and optional context to Gemini only after you confirm transmission and click Analyze Solution. Provider usage may incur charges.</p>
       <p className="text-xs">Key status: <strong>{configured ? 'Configured (masked)' : 'Not configured'}</strong></p>
       <label className="field-label block">API key<input type="password" autoComplete="off" aria-label="Gemini API key" value={key} onChange={(event) => setKey(event.target.value)} className="field mt-1" /></label>
       <div className="flex flex-wrap gap-2"><button className="secondary-button" type="button" disabled={busy || !paired || !key} onClick={saveKey}>{configured ? 'Replace key' : 'Add key'}</button><button className="secondary-button" type="button" disabled={busy || !configured} onClick={validate}>Validate key and list models</button><button className="secondary-button" type="button" disabled={busy || !configured} onClick={remove}>Remove key</button></div>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { analysisRequestSchema, type Language, type Review } from '@bigowl/contracts';
 import { CodeEditor } from './CodeEditor';
 import { demoContext, demoSource } from './fixture';
-import { analyzeRequest, loadAnalysisPreferences } from './analysisClient';
+import { AnalysisClientError, analyzeRequest, loadAnalysisPreferences } from './analysisClient';
 import { OPEN_SETTINGS } from './settingsMessage';
 import { SettingsPanel, type Theme } from './SettingsPanel';
 
@@ -20,11 +20,11 @@ export function App({ embedded = false, settingsOnly = false, pageDark }: AppPro
   const [source, setSource] = useState('');
   const [theme, setTheme] = useState<Theme>('system');
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
-  const [mode, setMode] = useState<'static' | 'hybrid'>('static');
   const [consent, setConsent] = useState(false);
   const [review, setReview] = useState<Review | null>(null);
   const [state, setState] = useState<'idle' | 'analyzing' | 'completed' | 'cancelled' | 'failed'>('idle');
   const [error, setError] = useState('');
+  const [errorCode, setErrorCode] = useState('');
   const [shownHints, setShownHints] = useState(0);
   const [snapshot, setSnapshot] = useState('');
   const abort = useRef<AbortController | null>(null);
@@ -44,25 +44,27 @@ export function App({ embedded = false, settingsOnly = false, pageDark }: AppPro
   const stale = !!review && snapshot !== currentSnapshot;
 
   async function analyze() {
-    if (mode === 'hybrid' && !consent) { setError('Confirm provider transmission before hybrid analysis.'); setState('failed'); return; }
+    if (!consent) { setError('Confirm that your pasted code and optional context may be sent to Gemini.'); setErrorCode('consent_required'); setState('failed'); return; }
     let preferences: Awaited<ReturnType<typeof loadAnalysisPreferences>>;
     try { preferences = await loadAnalysisPreferences(); }
     catch { setError('Cannot load local preferences. Reload the extension and retry.'); setState('failed'); return; }
     const parsed = analysisRequestSchema.safeParse({
-      title, language, context, source, mode, provider: mode === 'hybrid' ? 'gemini' : undefined, model: preferences.model || undefined, maxOutputTokens: preferences.maxOutputTokens,
+      title, language, context, source, transmissionConsent: true, provider: 'gemini', model: preferences.model, maxOutputTokens: preferences.maxOutputTokens,
     });
     if (!parsed.success) {
-      setError('Check source code (up to 32 KiB), context (up to 8 KiB), and token budget (256–8192), then retry.');
+      setError(preferences.model ? 'Check source code (up to 32 KiB), context (up to 8 KiB), and token budget (256–8192), then retry.' : 'Configure your Gemini API key and select a validated model in Settings before analyzing.');
+      setErrorCode(preferences.model ? 'invalid_request' : 'setup_required');
       setState('failed');
       return;
     }
     const controller = new AbortController();
-    if (mode === 'hybrid') setConsent(false);
+    setConsent(false);
     abort.current = controller;
     const id = ++requestNumber.current;
     setSnapshot(currentSnapshot);
     setState('analyzing');
     setError('');
+    setErrorCode('');
     setShownHints(0);
     setReview(null);
     try {
@@ -73,7 +75,7 @@ export function App({ embedded = false, settingsOnly = false, pageDark }: AppPro
     } catch (cause) {
       if (id !== requestNumber.current) return;
       if (cause instanceof DOMException && cause.name === 'AbortError') setState('cancelled');
-      else { setError(cause instanceof Error ? cause.message : 'Analysis failed. Check the input and retry.'); setState('failed'); }
+      else { setError(cause instanceof Error ? cause.message : 'Analysis failed. Check the input and retry.'); setErrorCode(cause instanceof AnalysisClientError ? cause.code : 'analysis_failed'); setState('failed'); }
     } finally { if (id === requestNumber.current) abort.current = null; }
   }
 
@@ -108,27 +110,28 @@ export function App({ embedded = false, settingsOnly = false, pageDark }: AppPro
         <details className="mt-4"><summary className="cursor-pointer text-xs font-semibold text-[var(--text)]">Problem context (optional)</summary><textarea aria-label="Problem context" value={context} onChange={(event) => setContext(event.target.value)} rows={3} placeholder="Summarize the task and constraints you can share" className="field mt-2 resize-y" /></details>
         <details open className="mt-4"><summary className="cursor-pointer text-xs font-semibold text-[var(--text)]">Solution code</summary><div className="mt-2"><CodeEditor value={source} onChange={setSource} language={language} dark={dark} /></div></details>
         <p className="mt-2 text-[11px] leading-4 text-[var(--muted)]">Paste only your own practice code. No page content is collected.</p>
-        <label className="field-label mt-3 block">Analysis mode<select aria-label="Analysis mode" value={mode} onChange={(event) => { setMode(event.target.value as 'static' | 'hybrid'); setConsent(false); }} className="field mt-1"><option value="static">Static only · offline</option><option value="hybrid">Static + Gemini</option></select></label>
-        {mode === 'hybrid' && <label className="mt-3 flex items-start gap-2 text-xs leading-5"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="mt-1" /><span>I authorize sending my pasted code, optional problem context, and static findings to Gemini through my local gateway. Provider usage may incur charges.</span></label>}
-        <div className="mt-4 flex gap-2"><button type="button" disabled={state === 'analyzing'} onClick={() => void analyze()} className="primary-button flex-1">{state === 'analyzing' ? 'Analyzing…' : mode === 'static' ? 'Analyze locally' : 'Analyze with Gemini'}</button>{state === 'analyzing' && <button type="button" onClick={cancel} className="secondary-button">Cancel</button>}</div>
+        <label className="mt-3 flex items-start gap-2 text-xs leading-5"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="mt-1" /><span>I authorize sending my pasted code and optional problem context to Gemini through my local gateway when I click Analyze Solution. Gemini may charge for this request.</span></label>
+        <div className="mt-4 flex gap-2"><button type="button" disabled={state === 'analyzing'} onClick={() => void analyze()} className="primary-button flex-1">{state === 'analyzing' ? 'Analyzing…' : 'Analyze Solution'}</button>{state === 'analyzing' && <button type="button" onClick={cancel} className="secondary-button">Cancel</button>}</div>
       </div>
-      <div role="status" aria-live="polite" className="text-xs text-[var(--muted)]">{state === 'analyzing' ? 'Analyzing code… Cancel stops local work; a submitted provider request may still be billed.' : state === 'cancelled' ? 'Review cancelled. You can analyze again.' : state === 'failed' ? error : review ? stale ? 'Result is stale: your editor has changed since this review.' : `${review.status === 'partial' ? 'Partial review' : review.status === 'static-only' ? 'Static review' : 'Hybrid review'} ready.` : 'Add code or load the example to begin.'}</div>
+      <div role="status" aria-live="polite" className="text-xs text-[var(--muted)]">{state === 'analyzing' ? 'Waiting for Gemini… Cancel hides a late result; a submitted request may still be billed.' : state === 'cancelled' ? 'Review cancelled. You can analyze again.' : state === 'failed' ? error : review ? stale ? 'Result is stale: your editor has changed since this review.' : 'Gemini review ready. Suggestions are unverified.' : 'Add your own code and confirm transmission to begin.'}</div>
+      {state === 'failed' && ['invalid_credentials', 'not_paired', 'model_unavailable', 'setup_required'].includes(errorCode) && <button type="button" onClick={openSettings} className="secondary-button">{errorCode === 'invalid_credentials' || errorCode === 'not_paired' || errorCode === 'setup_required' ? 'Configure API Key' : 'Open Settings'}</button>}
       {review && <article className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm">
         <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-semibold">Review</h2><span className="text-[11px] text-[var(--muted)]">{review.status} · no execution</span></div>
         <p className="text-sm leading-5">{review.approach.summary}</p><p className="text-xs text-[var(--muted)]">{review.approach.suitability}</p>
         {review.suggestedApproach && <p className="text-xs"><strong>Suggested approach:</strong> {review.suggestedApproach.summary} <span className="text-[var(--muted)]">{review.suggestedApproach.rationale}</span></p>}
         <div className="grid grid-cols-2 gap-2"><div className="metric"><span>Current time</span><strong>{review.complexity.current.time}</strong></div><div className="metric"><span>Auxiliary space</span><strong>{review.complexity.current.auxiliarySpace}</strong></div></div>
         {review.complexity.current.worstCaseTime && <p className="text-xs">Worst-case time: <strong>{review.complexity.current.worstCaseTime}</strong></p>}
-        {review.complexity.current.time === 'Unknown' && <p className="text-xs text-[var(--muted)]">The static analyzer cannot justify a time bound for this pattern.</p>}
+        {review.complexity.current.expectedTime && <p className="text-xs">Expected time: <strong>{review.complexity.current.expectedTime}</strong></p>}
+        {review.complexity.current.amortizedTime && <p className="text-xs">Amortized time: <strong>{review.complexity.current.amortizedTime}</strong></p>}
+        {review.complexity.current.time === 'Unknown' && <p className="text-xs text-[var(--muted)]">Gemini could not justify a time bound from the supplied code and context.</p>}
         {review.usage.warnings.length > 0 && <p className="rounded-md border border-[var(--border)] p-2 text-xs text-[var(--muted)]">{review.usage.warnings.join(' ')}</p>}
-        {review.usage.provider !== 'none' && <p className="text-[11px] text-[var(--muted)]">{review.usage.provider} · {review.usage.model}{review.usage.inputTokens === undefined ? '' : ` · ${review.usage.inputTokens} input tokens`}{review.usage.outputTokens === undefined ? '' : ` · ${review.usage.outputTokens} output tokens`}</p>}
+        <p className="text-[11px] text-[var(--muted)]">{review.usage.provider} · {review.usage.model}{review.usage.inputTokens === undefined ? '' : ` · ${review.usage.inputTokens} input tokens`}{review.usage.outputTokens === undefined ? '' : ` · ${review.usage.outputTokens} output tokens`}</p>
         {review.complexity.suggested && <p className="text-xs">Possible trade-off: <strong>{review.complexity.suggested.time}</strong> time, <strong>{review.complexity.suggested.auxiliarySpace}</strong> space.</p>}
         {review.optimizationSuggestions && review.optimizationSuggestions.length > 0 && <section className="text-xs"><h3 className="section-heading">Optimization ideas</h3><ol className="list-decimal space-y-1 pl-4">{review.optimizationSuggestions.map((item) => <li key={item}>{item}</li>)}</ol></section>}
         {review.codeQuality && <details className="text-xs"><summary className="cursor-pointer font-medium">Code quality</summary><p className="mt-1 text-[var(--muted)]">Readability: {review.codeQuality.readability}</p><p className="text-[var(--muted)]">Maintainability: {review.codeQuality.maintainability}</p></details>}
         <details className="text-xs"><summary className="cursor-pointer font-medium">Derivation and assumptions</summary><p className="mt-2 leading-5 text-[var(--muted)]">{review.complexity.current.derivation}</p>{review.complexity.current.variables && <ul className="mt-1 list-disc pl-4 text-[var(--muted)]">{review.complexity.current.variables.map((item) => <li key={item.symbol}>{item.symbol} = {item.meaning}</li>)}</ul>}<ul className="mt-1 list-disc pl-4 text-[var(--muted)]">{review.complexity.current.assumptions.map((item) => <li key={item}>{item}</li>)}</ul></details>
-        {review.staticEvidence && review.staticEvidence.length > 0 && <details className="text-xs"><summary className="cursor-pointer font-medium">Static syntax evidence ({review.staticEvidence.length})</summary><ul className="mt-2 list-disc space-y-1 pl-4 text-[var(--muted)]">{review.staticEvidence.map((item, index) => <li key={`${index}-${item.message}`}>{item.message}{item.range ? ` (L${item.range.startLine}–${item.range.endLine})` : ''}</li>)}</ul></details>}
-        {review.findings.length > 0 && <section><h3 className="section-heading">Priority finding</h3>{review.findings.slice(0, 3).map((finding) => <div key={finding.id} className="rounded-lg border border-[var(--border)] p-3 text-xs"><div className="flex justify-between gap-2"><strong>{finding.message}</strong><span className="shrink-0 text-[var(--muted)]">{finding.range ? `L${finding.range.startLine}–${finding.range.endLine}` : ''}</span></div><p className="mt-1 leading-5 text-[var(--muted)]">{finding.rationale}</p><p className="mt-1 text-[11px] text-[var(--muted)]">{finding.origin} · {finding.confidence}</p></div>)}</section>}
-        {review.findings.length > 3 && <details className="text-xs"><summary className="cursor-pointer font-medium">More evidence ({review.findings.length - 3})</summary><ul className="mt-2 list-disc space-y-1 pl-4 text-[var(--muted)]">{review.findings.slice(3).map((finding) => <li key={finding.id}>{finding.message}{finding.range ? ` (L${finding.range.startLine}–${finding.range.endLine})` : ''} · {finding.origin}</li>)}</ul></details>}
+        {review.findings.length > 0 && <section><h3 className="section-heading">Priority findings · unverified</h3>{review.findings.slice(0, 3).map((finding) => <div key={finding.id} className="rounded-lg border border-[var(--border)] p-3 text-xs"><div className="flex justify-between gap-2"><strong>{finding.message}</strong><span className="shrink-0 text-[var(--muted)]">{finding.range ? `L${finding.range.startLine}–${finding.range.endLine}` : ''}</span></div><p className="mt-1 leading-5 text-[var(--muted)]">{finding.rationale}</p><p className="mt-1 text-[11px] text-[var(--muted)]">{finding.confidence}</p></div>)}</section>}
+        {review.findings.length > 3 && <details className="text-xs"><summary className="cursor-pointer font-medium">More findings ({review.findings.length - 3})</summary><ul className="mt-2 list-disc space-y-1 pl-4 text-[var(--muted)]">{review.findings.slice(3).map((finding) => <li key={finding.id}>{finding.message}{finding.range ? ` (L${finding.range.startLine}–${finding.range.endLine})` : ''}</li>)}</ul></details>}
         {review.edgeCases.length > 0 && <section><h3 className="section-heading">Candidate edge cases · unexecuted</h3><ul className="list-disc space-y-1 pl-4 text-xs text-[var(--muted)]">{review.edgeCases.map((item) => <li key={item.candidate}><strong>{item.candidate}:</strong> {item.rationale}</li>)}</ul></section>}
         {review.hints.length > 0 && <section><h3 className="section-heading">Hints</h3><ol className="list-decimal space-y-1 pl-4 text-xs">{review.hints.slice(0, shownHints).map((hint) => <li key={hint}>{hint}</li>)}</ol>{shownHints < review.hints.length && <button type="button" onClick={() => setShownHints(shownHints + 1)} className="mt-2 text-xs font-medium text-[var(--accent)]">Reveal next hint</button>}</section>}
       </article>}

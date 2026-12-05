@@ -9,6 +9,6 @@ Base URL: `http://127.0.0.1:48183`. The process binds loopback only. Requests re
 | PUT | `/v1/providers/gemini/credentials` | `{key:string}` | `{configured:true}`; key never returned |
 | DELETE | `/v1/providers/gemini/credentials` | none | `{configured:false}` |
 | POST | `/v1/providers/gemini/validate` | none | `{models:string[]}` from Gemini model list; no generation |
-| POST | `/v1/analysis` | `{request:AnalysisRequest,staticFacts:StaticFacts}` | `{review:AIResponse,inputTokens?,outputTokens?}` |
+| POST | `/v1/analysis` | `{request:AnalysisRequest}` | `{review:AIResponse,inputTokens?,outputTokens?}` |
 
-Error responses use `{code,message}` with relevant HTTP status. Codes include `forbidden`, `unauthorized`, `invalid_request`, `invalid_key`, `invalid_credentials`, `model_unavailable`, `rate_limited`, `network`, `timeout`, `bad_schema`, `provider_unavailable` and `gateway_error`. The route set is deliberately fixed; there is no generic fetch proxy. All review content is validated again in the extension before rendering. Cancellation of an upstream request and durable job state are deferred to Batch 3.
+Error responses use `{code,message}` with relevant HTTP status. Codes include `forbidden`, `unauthorized`, `invalid_request`, `invalid_key`, `invalid_credentials`, `model_unavailable`, `rate_limited`, `network`, `timeout`, `bad_schema`, `provider_unavailable` and `gateway_error`. The route set is deliberately fixed; there is no generic fetch proxy. All review content is validated again in the extension before rendering. A failed request returns no substitute review. Cancellation of an upstream request and durable job state are deferred to Batch 3.

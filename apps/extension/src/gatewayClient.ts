@@ -1,4 +1,4 @@
-import type { ProviderInput, Review } from '@bigowl/contracts';
+import type { AnalysisRequest, Review } from '@bigowl/contracts';
 
 const BASE = 'http://127.0.0.1:48183';
 export const PAIRING_KEY = 'gatewayPairingToken';
@@ -23,10 +23,11 @@ export async function gatewayRequest<T>(path: string, method = 'GET', body?: unk
   } catch { throw new GatewayError('network', 'Local gateway is unavailable. Start it and retry.'); }
   const payload = await response.json().catch(() => null) as { code?: string; message?: string } | null;
   if (!response.ok) throw new GatewayError(payload?.code ?? 'gateway_error', payload?.message ?? 'Local gateway request failed.');
+  if (!payload || typeof payload !== 'object') throw new GatewayError('bad_schema', 'Local gateway returned an invalid response. Restart it and retry manually.');
   return payload as T;
 }
 
 export type GatewayReview = { review: unknown; inputTokens?: number; outputTokens?: number };
 export const AI_ANALYZE = 'bigowl:ai-analyze' as const;
-export type AIAnalyzeMessage = { type: typeof AI_ANALYZE; input: ProviderInput };
+export type AIAnalyzeMessage = { type: typeof AI_ANALYZE; request: AnalysisRequest };
 export type AIAnalyzeReply = { ok: true; review: Review } | { ok: false; code: string; message: string };

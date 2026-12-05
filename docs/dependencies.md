@@ -1,12 +1,3 @@
-# Batch 2 dependency check
+# Batch 2.3 dependency notes
 
-Package manifests inspected in the installed workspace on 2026-11-25:
-
-| Package | Pinned version | Declared license | Use |
-|---|---:|---|---|
-| web-tree-sitter | 0.27.2 | MIT | Browser WASM parser runtime |
-| tree-sitter-cpp | 0.23.4 | MIT | Bundled C++ grammar WASM |
-| Fastify | 5.12.8 | MIT | Loopback gateway |
-| @napi-rs/keyring | 2.1.2 | MIT | Windows Credential Manager adapter |
-
-The workspace lockfile pins transitive versions. Tree-sitter native package build scripts are disabled because BigOwl uses only bundled WASM; esbuild's install script is allowed for the development toolchain. The gateway is currently Windows-only. A full transitive license and packaged binary review remains a release gate.
+`web-tree-sitter` and `tree-sitter-cpp`, their WASM assets, copy script and native-build allowlist entries were removed with the custom analyzer. The remaining gateway uses pinned Fastify 5.12.8 and `@napi-rs/keyring` 2.1.2; the extension keeps WXT, React, Tailwind and CodeMirror. See the workspace manifests and lockfile for exact versions. A complete transitive license and packaged binary review remains a release gate. The gateway currently supports Windows Credential Manager only.
